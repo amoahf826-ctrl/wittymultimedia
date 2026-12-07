@@ -186,12 +186,39 @@ function renderDesignCss(settingsByKey) {
       if(buttonRules.length) css.push(`${selectors.map((selector)=>`${selector} .button,${selector}.button`).join(',')}{${buttonRules.join(';')}}`);
       if(validHex(settings.hover)) css.push(`${selectors.map((selector)=>`${selector} .button:hover,${selector}.button:hover`).join(',')}{background-color:${settings.hover}!important}`);
     }
+    appendMotionCss(css, settings, selectors);
     if (validHex(settings.overlay) && row.design_key === 'home.hero') {
       const opacity = Number.isFinite(Number(settings.overlayOpacity)) ? Math.max(0,Math.min(0.85,Number(settings.overlayOpacity))) : 0.25;
       css.push(`#home::after{background:linear-gradient(90deg,color-mix(in srgb,${settings.overlay} ${Math.round(opacity*100)}%,transparent),transparent 78%),repeating-linear-gradient(0deg,transparent 0 68px,#fff 69px,transparent 70px)!important}`);
     }
   }
   return css.join('\n');
+}
+
+function appendMotionCss(css, settings, selectors) {
+  const target = selectors.join(',');
+  const easingMap = { smooth:'cubic-bezier(0.22,1,0.36,1)', ease:'ease-in-out', linear:'linear', snappy:'cubic-bezier(0.2,0.8,0.2,1)' };
+  const easing = easingMap[settings.motionEasing] || easingMap.smooth;
+  const clamp = (value, min, max, fallback) => Number.isFinite(Number(value)) ? Math.max(min, Math.min(max, Number(value))) : fallback;
+  const motion = ['up','down','left','right'].includes(settings.motion) ? settings.motion : 'static';
+  if (motion === 'static') css.push(`${target}{animation:none!important}`);
+  else {
+    const distance = clamp(settings.motionDistance, 0, 120, 36);
+    const duration = clamp(settings.motionDuration, 150, 3000, 800);
+    const delay = clamp(settings.motionDelay, 0, 3000, 0);
+    const x = motion === 'left' ? `${distance}px` : motion === 'right' ? `-${distance}px` : '0px';
+    const y = motion === 'up' ? `${distance}px` : motion === 'down' ? `-${distance}px` : '0px';
+    css.push(`${target}{--wm-motion-x:${x};--wm-motion-y:${y};animation:witty-section-motion ${duration}ms ${easing} ${delay}ms both!important}`);
+  }
+  const transitionDuration = clamp(settings.transitionDuration, 0, 2000, 0);
+  if (transitionDuration > 0) {
+    const transitionTargets = selectors.flatMap((selector) => [selector, `${selector} *`]).join(',');
+    css.push(`${transitionTargets}{transition-duration:${transitionDuration}ms!important;transition-timing-function:${easing}!important}`);
+  }
+  if (motion !== 'static' || transitionDuration > 0) {
+    const reducedTargets = selectors.flatMap((selector) => [selector, `${selector} *`]).join(',');
+    css.push(`@media(prefers-reduced-motion:reduce){${reducedTargets}{animation:none!important;opacity:1!important;transform:none!important;transition-duration:0ms!important}}`);
+  }
 }
 
 function applyDesign(rows) {
@@ -203,7 +230,7 @@ function applyDesign(rows) {
   const all = effective.filter((row) => row.device_variant === 'all');
   const mobile = effective.filter((row) => row.device_variant === 'mobile');
   const desktop = effective.filter((row) => row.device_variant === 'desktop');
-  style.textContent = `${renderDesignCss(all)}\n@media(max-width:720px){${renderDesignCss([...all.filter((row)=>!mobile.some((m)=>m.design_key===row.design_key)),...mobile])}}\n@media(min-width:721px){${renderDesignCss([...all.filter((row)=>!desktop.some((d)=>d.design_key===row.design_key)),...desktop])}}`;
+  style.textContent = `@keyframes witty-section-motion{from{opacity:0;transform:translate3d(var(--wm-motion-x,0px),var(--wm-motion-y,0px),0)}to{opacity:1;transform:translate3d(0,0,0)}}\n${renderDesignCss(all)}\n@media(max-width:720px){${renderDesignCss([...all.filter((row)=>!mobile.some((m)=>m.design_key===row.design_key)),...mobile])}}\n@media(min-width:721px){${renderDesignCss([...all.filter((row)=>!desktop.some((d)=>d.design_key===row.design_key)),...desktop])}}`;
 }
 
 function applySiteCopy(rows, root = document) {
