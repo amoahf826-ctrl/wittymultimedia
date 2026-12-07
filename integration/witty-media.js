@@ -215,6 +215,8 @@ function applySiteCopy(rows, root = document) {
     if (typeof value !== 'string') continue;
     const nodes = root.querySelectorAll(`[data-witty-copy="${CSS.escape(key)}"]`);
     for (const node of nodes) node.textContent = value.slice(0, 2000);
+    const duplicates = root.querySelectorAll(`[data-witty-copy-duplicate="${CSS.escape(key)}"]`);
+    for (const node of duplicates) node.textContent = value.slice(0, 2000);
   }
   const phone = String(settings.copy?.['contact.phone'] || '').trim();
   const phoneDigits = phone.replace(/\D/g, '');
