@@ -276,7 +276,9 @@ async function applySiteImages(client, images, root = document) {
     brand.classList.remove('has-published-logo');
     for (const [key,[min,max,fallback]] of Object.entries(limits)) {
       const raw=Number(images?.[key]); const value=Number.isFinite(raw)?Math.max(min,Math.min(max,Math.round(raw))):fallback;
-      brand.style.setProperty('--brand-'+key.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase()),value+'px');
+      const css='--brand-'+key.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase());
+      brand.style.setProperty(css,value+'px');
+      if (key.includes('Height')) brand.closest('.header-inner')?.style.setProperty(css,value+'px');
     }
   }
   logoImages.forEach(image => {
