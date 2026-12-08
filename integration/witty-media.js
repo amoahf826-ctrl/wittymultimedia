@@ -264,7 +264,7 @@ function revealFallbackLogo(root = document) {
   root.querySelectorAll('[data-witty-image="brand.logo"]').forEach(image => {
     image.removeAttribute('data-witty-loaded');
     image.setAttribute('data-witty-fallback', 'true');
-    image.closest('.brand')?.classList.remove('has-published-logo');
+    image.closest('.brand')?.classList.add('has-brand-copy');
   });
 }
 
@@ -273,7 +273,7 @@ async function applySiteImages(client, images, root = document) {
   const brands = [...root.querySelectorAll('.brand')];
   const limits = { logoWidthDesktop:[60,260,104], logoHeightDesktop:[48,180,96], logoWidthMobile:[60,180,84], logoHeightMobile:[48,140,82] };
   for (const brand of brands) {
-    brand.classList.remove('has-published-logo');
+    brand.classList.remove('has-brand-copy');
     for (const [key,[min,max,fallback]] of Object.entries(limits)) {
       const raw=Number(images?.[key]); const value=Number.isFinite(raw)?Math.max(min,Math.min(max,Math.round(raw))):fallback;
       const css='--brand-'+key.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase());
@@ -297,6 +297,11 @@ async function applySiteImages(client, images, root = document) {
       if (key === 'logoPath') revealFallbackLogo(root);
       continue;
     }
+    if (key === 'logoPath' && path === '__builtin__') {
+      revealFallbackLogo(root);
+      root.querySelectorAll('.brand').forEach(brand => brand.classList.add('has-brand-copy'));
+      continue;
+    }
     let url = '';
     try { url = await signPath(client, path); } catch { /* keep the local fallback visible */ }
     if (!url) {
@@ -316,7 +321,6 @@ async function applySiteImages(client, images, root = document) {
       elements.forEach(image => {
         image.src = url;
         image.setAttribute('data-witty-loaded', 'true');
-        image.closest('.brand')?.classList.add('has-published-logo');
       });
     } else {
       elements.forEach(image => { image.src = url; });
