@@ -38,6 +38,13 @@ const DESIGN_TARGETS = {
   'site.founder':['.founder-section'], 'founder.portrait':['.founder-photo'], 'founder.name':['.founder-name'],
 };
 
+const BACKGROUND_TARGETS = {
+  'site.header':'.header','home.hero':'#home','home.featured':'.service-ribbon','about.section':'#about',
+  'services.section':'#services','products.section':'#products','process.section':'#process',
+  'contact.section':'#contact','site.founder':'.founder-section','site.footer':'footer',
+};
+const backgroundTimers = new WeakMap();
+
 const defaultSettings = { width:'100%',height:'auto',aspectRatio:'auto',fit:'cover',alignment:'center',borderRadius:12,autoplay:false,controls:true,muted:true,caption:'' };
 
 function validHex(value) { return /^#[0-9a-f]{6}$/i.test(value || '') ? value : ''; }
@@ -233,6 +240,41 @@ function applyDesign(rows) {
   style.textContent = `@keyframes witty-section-motion{from{opacity:0;transform:translate3d(var(--wm-motion-x,0px),var(--wm-motion-y,0px),0)}to{opacity:1;transform:translate3d(0,0,0)}}\n${renderDesignCss(all)}\n@media(max-width:720px){${renderDesignCss([...all.filter((row)=>!mobile.some((m)=>m.design_key===row.design_key)),...mobile])}}\n@media(min-width:721px){${renderDesignCss([...all.filter((row)=>!desktop.some((d)=>d.design_key===row.design_key)),...desktop])}}`;
 }
 
+function insertBackgroundStyles(){
+  if(document.querySelector('#witty-background-styles'))return;
+  const style=create('style');style.id='witty-background-styles';
+  style.textContent='.wm-background-host{position:relative!important;isolation:isolate!important}.wm-section-background{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}.wm-section-background__image,.wm-section-background__shade{position:absolute;inset:0}.wm-section-background__image{background-repeat:no-repeat;opacity:0;transition-property:opacity,transform}.wm-section-background__shade{z-index:1}.wm-background-host>*:not(.wm-section-background){position:relative;z-index:2}';
+  document.head.append(style);
+}
+
+async function applySectionBackgrounds(client,rows,root=document){
+  insertBackgroundStyles();
+  root.querySelectorAll('[data-wm-background-owned]').forEach(layer=>{
+    const host=layer.parentElement;clearInterval(backgroundTimers.get(layer));backgroundTimers.delete(layer);layer.remove();
+    if(host&&!host.querySelector('[data-wm-background-owned]'))host.classList.remove('wm-background-host');
+  });
+  const now=Date.now();
+  const visible=rows.filter(row=>row.design_key?.startsWith('background.')&&(row.status==='published'||(row.status==='scheduled'&&row.scheduled_at&&new Date(row.scheduled_at).getTime()<=now)));
+  const effective=chooseEffectiveRows(visible,'design_key','published_at').filter(row=>row.device_variant==='all');
+  for(const row of effective){
+    const section=row.design_key.slice('background.'.length);const target=root.querySelector(BACKGROUND_TARGETS[section]);if(!target)continue;
+    const settings=row.settings||{};const media=Array.isArray(settings.slides)?settings.slides.slice(0,10):[];if(!media.length)continue;
+    const slides=[];for(const item of media){if(typeof item?.path!=='string')continue;const url=await signPath(client,item.path);if(url)slides.push({url,alt:String(item.alt||'').slice(0,240)});}
+    if(!slides.length)continue;
+    target.classList.add('wm-background-host');const layer=create('div','wm-section-background');layer.dataset.wmBackgroundOwned='true';layer.setAttribute('aria-hidden','true');
+    const first=create('div','wm-section-background__image');const second=create('div','wm-section-background__image');layer.append(first,second);
+    const shade=create('div','wm-section-background__shade');layer.append(shade);target.prepend(layer);
+    const fit=settings.fit==='contain'?'contain':'cover';const pos=['top','center','bottom','left','right'].includes(settings.position)?settings.position:'center';
+    const speed=Math.max(0,Math.min(3000,Number(settings.transitionMs)||0));for(const image of [first,second]){image.style.backgroundSize=fit;image.style.backgroundPosition=pos;image.style.transitionDuration=`${speed}ms`;}
+    shade.style.background=`rgba(0,0,0,${Math.max(0,Math.min(.8,Number(settings.overlay)||0))})`;
+    const transition=['fade','slide','none'].includes(settings.transition)?settings.transition:'fade';let index=0,active=0;
+    first.style.backgroundImage=`url("${slides[0].url}")`;first.style.opacity='1';
+    if(slides.length>1){second.style.transform=transition==='slide'?'translateX(100%)':'none';const show=()=>{const incoming=active===0?second:first;const outgoing=active===0?first:second;index=(index+1)%slides.length;incoming.style.backgroundImage=`url("${slides[index].url}")`;incoming.style.opacity='1';if(transition==='slide'){incoming.style.transform='translateX(0)';outgoing.style.transform='translateX(-100%)';}else{incoming.style.transform='none';outgoing.style.transform='none';if(transition==='fade')outgoing.style.opacity='0';else{incoming.style.transitionDuration='0ms';outgoing.style.transitionDuration='0ms';incoming.style.opacity='1';outgoing.style.opacity='0';requestAnimationFrame(()=>{incoming.style.transitionDuration=`${speed}ms`;outgoing.style.transitionDuration=`${speed}ms`;});}}active=active===0?1:0;};
+      const timer=window.setInterval(show,Math.max(2,Math.min(30,Number(settings.interval)||5))*1000);backgroundTimers.set(layer,timer);
+    }
+  }
+}
+
 function applySiteCopy(rows, root = document) {
   const visible = rows.filter(row => row.design_key === 'site.content' && (row.status === 'published' || (row.status === 'scheduled' && row.scheduled_at && new Date(row.scheduled_at).getTime() <= Date.now())));
   const current = chooseEffectiveRows(visible, 'design_key', 'published_at').find(row => row.device_variant === 'all');
@@ -264,7 +306,7 @@ function revealFallbackLogo(root = document) {
   root.querySelectorAll('[data-witty-image="brand.logo"]').forEach(image => {
     image.removeAttribute('data-witty-loaded');
     image.setAttribute('data-witty-fallback', 'true');
-    image.closest('.brand')?.classList.add('has-brand-copy');
+    image.closest('.brand')?.classList.remove('has-brand-copy');
   });
 }
 
@@ -375,6 +417,7 @@ export async function initWittyMedia({ supabaseUrl, anonKey, root = document, re
       const slots=slotResult.data??[];
       await renderPlacements(client,slots,placementResult.data??[]);
       applyDesign(designResult.data??[]);
+      await applySectionBackgrounds(client,designResult.data??[],root);
       await applySiteImages(client, applySiteCopy(designResult.data??[],root), root);
     } catch(error) {
       revealFallbackLogo(root);
