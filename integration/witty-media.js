@@ -264,11 +264,21 @@ function revealFallbackLogo(root = document) {
   root.querySelectorAll('[data-witty-image="brand.logo"]').forEach(image => {
     image.removeAttribute('data-witty-loaded');
     image.setAttribute('data-witty-fallback', 'true');
+    image.closest('.brand')?.classList.remove('has-published-logo');
   });
 }
 
 async function applySiteImages(client, images, root = document) {
   const logoImages = [...root.querySelectorAll('[data-witty-image="brand.logo"]')];
+  const brands = [...root.querySelectorAll('.brand')];
+  const limits = { logoWidthDesktop:[60,260,104], logoHeightDesktop:[48,180,96], logoWidthMobile:[60,180,84], logoHeightMobile:[48,140,82] };
+  for (const brand of brands) {
+    brand.classList.remove('has-published-logo');
+    for (const [key,[min,max,fallback]] of Object.entries(limits)) {
+      const raw=Number(images?.[key]); const value=Number.isFinite(raw)?Math.max(min,Math.min(max,Math.round(raw))):fallback;
+      brand.style.setProperty('--brand-'+key.replace(/[A-Z]/g,letter=>'-'+letter.toLowerCase()),value+'px');
+    }
+  }
   logoImages.forEach(image => {
     image.removeAttribute('data-witty-loaded');
     image.removeAttribute('data-witty-fallback');
@@ -304,6 +314,7 @@ async function applySiteImages(client, images, root = document) {
       elements.forEach(image => {
         image.src = url;
         image.setAttribute('data-witty-loaded', 'true');
+        image.closest('.brand')?.classList.add('has-published-logo');
       });
     } else {
       elements.forEach(image => { image.src = url; });
