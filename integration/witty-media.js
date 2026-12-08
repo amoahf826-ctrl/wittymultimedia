@@ -260,21 +260,56 @@ function applySiteCopy(rows, root = document) {
   return settings.images || {};
 }
 
+function revealFallbackLogo(root = document) {
+  root.querySelectorAll('[data-witty-image="brand.logo"]').forEach(image => {
+    image.removeAttribute('data-witty-loaded');
+    image.setAttribute('data-witty-fallback', 'true');
+  });
+}
+
 async function applySiteImages(client, images, root = document) {
-  if (!images) return;
+  const logoImages = [...root.querySelectorAll('[data-witty-image="brand.logo"]')];
+  logoImages.forEach(image => {
+    image.removeAttribute('data-witty-loaded');
+    image.removeAttribute('data-witty-fallback');
+  });
+  if (!images) { revealFallbackLogo(root); return; }
   const targets = [
     ['logoPath', '[data-witty-image="brand.logo"]'],
     ['founderPath', '[data-witty-image="founder.portrait"]'],
   ];
   for (const [key, selector] of targets) {
+    const elements = [...root.querySelectorAll(selector)];
     const path = images[key];
-    if (typeof path !== 'string' || !path) continue;
-    const url = await signPath(client, path);
-    if (!url) continue;
-    root.querySelectorAll(selector).forEach(image => { image.src = url; });
+    if (typeof path !== 'string' || !path) {
+      if (key === 'logoPath') revealFallbackLogo(root);
+      continue;
+    }
+    let url = '';
+    try { url = await signPath(client, path); } catch { /* keep the local fallback visible */ }
+    if (!url) {
+      if (key === 'logoPath') revealFallbackLogo(root);
+      continue;
+    }
+    if (key === 'logoPath') {
+      const imageReady = await new Promise(resolve => {
+        const probe = new Image();
+        const finish = value => { probe.onload = null; probe.onerror = null; resolve(value); };
+        probe.onload = () => finish(true);
+        probe.onerror = () => finish(false);
+        probe.src = url;
+        if (probe.complete) finish(probe.naturalWidth > 0);
+      });
+      if (!imageReady) { revealFallbackLogo(root); continue; }
+      elements.forEach(image => {
+        image.src = url;
+        image.setAttribute('data-witty-loaded', 'true');
+      });
+    } else {
+      elements.forEach(image => { image.src = url; });
+    }
   }
 }
-
 async function renderPlacements(client, slots, rows) {
   document.querySelectorAll('[data-wm-owned-slot]').forEach((node)=>node.remove());
   const active = rows.filter((row)=>row.placement_slots?.is_active && (row.status==='published'||(row.status==='scheduled'&&row.scheduled_at&&new Date(row.scheduled_at).getTime()<=Date.now())));
@@ -325,6 +360,7 @@ export async function initWittyMedia({ supabaseUrl, anonKey, root = document, re
       applyDesign(designResult.data??[]);
       await applySiteImages(client, applySiteCopy(designResult.data??[],root), root);
     } catch(error) {
+      revealFallbackLogo(root);
       console.warn('Witty Multimedia content could not be refreshed.',error);
     }
   };
